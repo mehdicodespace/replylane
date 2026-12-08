@@ -236,6 +236,24 @@ describe("durable mail processing", () => {
       [...mocks.database.state.keys()].filter((key) => key.startsWith("telegramOutbox/")),
     ).toHaveLength(0);
   });
+  it("keeps rejected replies on the board without queuing Telegram alerts", async () => {
+    mocks.database.state.set("users/alice", { telegram: { chatId: "123456" } });
+    await recordMail(
+      "alice",
+      "c1",
+      mail("rejection"),
+      { ...result, status: "rejected", summary: "Not moving forward" },
+      "live",
+    );
+    expect(
+      mocks.database.state.get(`users/alice/applications/${hash("c1:thread1")}`),
+    ).toMatchObject({
+      status: "rejected",
+    });
+    expect(
+      [...mocks.database.state.keys()].filter((key) => key.startsWith("telegramOutbox/")),
+    ).toHaveLength(0);
+  });
   it("discards previously queued receipt alerts without contacting Telegram", async () => {
     vi.stubEnv("TELEGRAM_BOT_TOKEN", "test-token");
     vi.stubEnv("TELEGRAM_BOT_USERNAME", "test_bot");
@@ -252,6 +270,76 @@ describe("durable mail processing", () => {
       expect(await drainTelegramOutbox()).toMatchObject({ sent: 0, attempted: 0 });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(mocks.database.state.has("telegramOutbox/old-receipt")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("does not queue Telegram alerts for next-step or low-confidence review replies", async () => {
+    mocks.database.state.set("users/alice", { telegram: { chatId: "123456" } });
+    await recordMail(
+      "alice",
+      "c1",
+      mail("pipeline"),
+      {
+        ...result,
+        status: "next_step",
+        summary: "Moved to initial evaluation",
+        confidence: 0.95,
+      },
+      "live",
+    );
+    await recordMail(
+      "alice",
+      "c1",
+      mail("uncertain", "2026-10-22T10:00:00.000Z"),
+      {
+        ...result,
+        status: "review",
+        summary: "Unclear reply",
+        confidence: 0.5,
+      },
+      "live",
+    );
+    expect(
+      [...mocks.database.state.keys()].filter((key) => key.startsWith("telegramOutbox/")),
+    ).toHaveLength(0);
+  });
+  it("queues Telegram alerts for confident actionable review replies", async () => {
+    mocks.database.state.set("users/alice", { telegram: { chatId: "123456" } });
+    await recordMail(
+      "alice",
+      "c1",
+      mail("form"),
+      {
+        ...result,
+        status: "review",
+        summary: "Complete the application form to continue.",
+        confidence: 0.9,
+      },
+      "live",
+    );
+    const queued = [...mocks.database.state.entries()].filter(([path]) =>
+      path.startsWith("telegramOutbox/"),
+    );
+    expect(queued).toHaveLength(1);
+    expect(queued[0][1]).toMatchObject({ status: "review", confidence: 0.9 });
+  });
+  it("discards previously queued rejection alerts without contacting Telegram", async () => {
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", "test-token");
+    vi.stubEnv("TELEGRAM_BOT_USERNAME", "test_bot");
+    vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", "test-secret");
+    mocks.database.state.set("users/alice", { telegram: { chatId: "123456" } });
+    mocks.database.state.set("telegramOutbox/old-rejection", {
+      uid: "alice",
+      status: "rejected",
+      nextAttemptAt: 0,
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await drainTelegramOutbox()).toMatchObject({ sent: 0, attempted: 0 });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mocks.database.state.has("telegramOutbox/old-rejection")).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }

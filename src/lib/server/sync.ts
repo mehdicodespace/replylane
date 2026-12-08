@@ -113,6 +113,7 @@ export async function recordMail(
         status: classification.status,
         summary: classification.summary,
         receivedAt: mail.receivedAt,
+        confidence: classification.confidence,
       });
     }
   });

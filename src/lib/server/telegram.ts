@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Transaction } from "firebase-admin/firestore";
 import { AppError, appURL, db, env, hash, userRef } from "./core";
-import type { Status } from "../domain";
+import { telegramNotifyable, type Status } from "../domain";
 
 const telegramApi = (method: string) =>
   `https://api.telegram.org/bot${env("TELEGRAM_BOT_TOKEN")}/${method}`;
@@ -245,9 +245,10 @@ export function queueTelegramNotification(
     status: Status;
     summary: string;
     receivedAt: string;
+    confidence: number;
   },
 ) {
-  if (notification.status === "received") return;
+  if (!telegramNotifyable(notification.status, notification.confidence)) return;
   tx.create(
     db()
       .collection("telegramOutbox")
@@ -318,9 +319,10 @@ export async function drainTelegramOutbox(limit = 20) {
       const [current, owner] = await Promise.all([tx.get(item.ref), tx.get(userRef(uid))]);
       if (!current.exists || (current.data()?.lockUntil || 0) > Date.now()) return null;
       const chatId = owner.data()?.telegram?.chatId as string | undefined;
-      // Drop receipts queued before receipt notifications were disabled, too.
+      const status = current.data()?.status as Status;
+      const confidence = Number(current.data()?.confidence ?? 0);
       if (
-        current.data()?.status === "received" ||
+        !telegramNotifyable(status, confidence) ||
         !owner.exists ||
         owner.data()?.deleting ||
         !chatId

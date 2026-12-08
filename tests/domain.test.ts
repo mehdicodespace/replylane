@@ -5,6 +5,7 @@ import {
   csvExport,
   applicationPatchSchema,
   assessmentStageStatus,
+  telegramNotifyable,
   lanes,
   statusLabels,
 } from "@/lib/domain";
@@ -32,12 +33,28 @@ const filters = {
   dateTo: "",
 };
 describe("classification boundary", () => {
-  it("treats Persian initial assessment as a next step, while preserving manual and later outcomes", () => {
-    expect(assessmentStageStatus("در لیست ارزیابی اولیه قرار گرفتید", "received")).toBe(
-      "next_step",
+  it("treats passive evaluation-stage updates as received, while preserving interviews and manual edits", () => {
+    expect(assessmentStageStatus("در لیست ارزیابی اولیه قرار گرفتید", "received")).toBe("received");
+    expect(assessmentStageStatus("You are now in final evaluation for this role.", "next_step")).toBe(
+      "received",
     );
+    expect(assessmentStageStatus("ارزیابی نهایی", "review")).toBe("received");
     expect(assessmentStageStatus("Invitation to interview", "interview")).toBe("interview");
     expect(assessmentStageStatus("ارزیابی اولیه", "received", true)).toBe("received");
+  });
+  it("keeps actionable next steps out of passive pipeline handling", () => {
+    const assignment =
+      "For the next step, please complete our online technical assessment by Friday.";
+    expect(assessmentStageStatus(assignment, "next_step")).toBe("next_step");
+  });
+  it("limits Telegram alerts to interviews, offers, and confident actionable review", () => {
+    expect(telegramNotifyable("interview", 0.5)).toBe(true);
+    expect(telegramNotifyable("offer", 0.5)).toBe(true);
+    expect(telegramNotifyable("review", 0.9)).toBe(true);
+    expect(telegramNotifyable("review", 0.5)).toBe(false);
+    expect(telegramNotifyable("next_step", 0.99)).toBe(false);
+    expect(telegramNotifyable("received", 0.99)).toBe(false);
+    expect(telegramNotifyable("rejected", 0.99)).toBe(false);
   });
   it("treats an explicit resume-viewed notice as received instead of needs review", () => {
     const viewed =
@@ -45,7 +62,7 @@ describe("classification boundary", () => {
     expect(assessmentStageStatus(viewed, "review")).toBe("received");
     expect(
       assessmentStageStatus(`${viewed} شما به مرحله ارزیابی اولیه دعوت شده‌اید.`, "review"),
-    ).toBe("next_step");
+    ).toBe("received");
     expect(assessmentStageStatus(`${viewed} برای مصاحبه با ما تماس بگیرید.`, "review")).toBe(
       "review",
     );

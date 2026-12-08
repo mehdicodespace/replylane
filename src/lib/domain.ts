@@ -19,7 +19,11 @@ export const statusLabels: Record<Status, string> = {
 };
 
 const assessmentStagePattern =
-  /(?:initial\s+(?:assessment|evaluation|screening)|preliminary\s+(?:assessment|evaluation)|(?:online|technical|skills?)\s+(?:assessment|test)|(?:invited|selected|shortlisted|moved)\s+(?:to|for)\s+(?:the\s+)?(?:next\s+)?(?:assessment|evaluation|stage)|ارزیابی\s+(?:اولیه|تخصصی|فنی)|بررسی\s+اولیه|(?:به|برای)\s+مرحله\s+(?:ارزیابی|بررسی)|آزمون\s+(?:آنلاین|فنی|تخصصی)|تست\s+(?:آنلاین|فنی|تخصصی)|erste\s+(?:bewertung|auswahl)|eignungstest|testaufgabe|évaluation\s+(?:initiale|technique)|prueba\s+(?:técnica|de\s+selección))/i;
+  /(?:initial\s+(?:assessment|evaluation|screening)|final\s+(?:assessment|evaluation|screening)|preliminary\s+(?:assessment|evaluation)|(?:invited|selected|shortlisted|moved)\s+(?:to|for|into)\s+(?:the\s+)?(?:next\s+)?(?:assessment|evaluation|screening|stage)|(?:in|on)\s+(?:the\s+)?(?:initial|final|preliminary)\s+(?:assessment|evaluation|screening)\s+(?:list|stage|pool)|ارزیابی\s+(?:اولیه|نهایی|تخصصی|فنی)|بررسی\s+(?:اولیه|نهایی)|در\s+لیست\s+ارزیابی|(?:به|برای)\s+مرحله\s+(?:ارزیابی|بررسی)|مرحله\s+(?:نهایی|ارزیابی)|erste\s+(?:bewertung|auswahl)|évaluation\s+(?:initiale|finale)|bewertung\s+(?:erste|zweite)\s+phase)/i;
+const candidateActionPattern =
+  /\b(?:complete|submit|finish|upload|fill(?:\s+out)?|réaliser|compléter|ausfüllen|einreichen|attach(?:ed)?|deadline)\b|تکمیل|ارسال|انجام\s+دهید|پر\s+کنید|مهلت/i;
+const interviewSchedulingPattern =
+  /\b(?:interview|schedule|calendar|availability|vorstellungsgespräch|entretien|entrevista)\b|مصاحبه|زمان(?:‌|\s)?بندی|تایید.{0,60}مصاحبه|دعوت.{0,40}مصاحبه/i;
 const viewedReceiptPattern =
   /(?:(?:application|résumé|resume|cv|profile).{0,100}(?:viewed|seen|opened)|(?:viewed|seen|opened).{0,100}(?:application|résumé|resume|cv|profile)|رزومه.{0,120}(?:مشاهده|دیده)\s*(?:شد|شده|گردید|شده است)?|(?:مشاهده|دیده)\s*(?:شد|شده|گردید).{0,120}رزومه)/i;
 const explicitRejectionPattern =
@@ -27,8 +31,21 @@ const explicitRejectionPattern =
 const explicitOutcomePattern =
   /\b(?:interview|offer|shortlisted|not selected|rejected|declined|assessment|test|next step|eignungstest|abgelehnt|angebot|vorstellungsgespräch|einladung|zusage|entrevista|entretien)\b|مصاحبه|دعوت|منتخب|انتخاب|پذیرش|قبول|رد|عدم انتخاب|ارزیابی|آزمون|مرحله|استخدام|پیشنهاد شغلی/i;
 
+function passivePipelineUpdate(text: string): boolean {
+  const normalized = text
+    .normalize("NFKC")
+    .toLocaleLowerCase()
+    .replace(/[ي]/g, "ی")
+    .replace(/[ك]/g, "ک")
+    .replace(/\s+/g, " ");
+  if (!assessmentStagePattern.test(normalized)) return false;
+  if (interviewSchedulingPattern.test(normalized)) return false;
+  if (candidateActionPattern.test(normalized)) return false;
+  return true;
+}
+
 export function assessmentStageStatus(text: string, status: Status, manualStatus = false): Status {
-  if (manualStatus || !["received", "review"].includes(status)) return status;
+  if (manualStatus) return status;
   const normalized = text
     .normalize("NFKC")
     .toLocaleLowerCase()
@@ -36,7 +53,8 @@ export function assessmentStageStatus(text: string, status: Status, manualStatus
     .replace(/[ك]/g, "ک")
     .replace(/\s+/g, " ");
   if (explicitRejectionPattern.test(normalized)) return "rejected";
-  if (assessmentStagePattern.test(normalized)) return "next_step";
+  if (passivePipelineUpdate(text) && status !== "interview" && status !== "offer") return "received";
+  if (!["received", "review"].includes(status)) return status;
   if (
     status === "review" &&
     viewedReceiptPattern.test(normalized) &&
@@ -44,6 +62,13 @@ export function assessmentStageStatus(text: string, status: Status, manualStatus
   )
     return "received";
   return status;
+}
+
+/** Whether a classified reply should trigger a Telegram alert. */
+export function telegramNotifyable(status: Status, confidence: number): boolean {
+  if (status === "interview" || status === "offer") return true;
+  if (status === "review") return confidence >= 0.82;
+  return false;
 }
 export function linkedInApplicationDetails(subject: string) {
   const match = subject.match(/^\s*(?:your\s+)?application\s+to\s+(.+?)\s+at\s+(.+?)\s*$/i);
