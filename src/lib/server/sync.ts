@@ -15,6 +15,21 @@ import { sanitizeEmailHTML } from "./email-html";
 import { cleanEmailText } from "../email-content";
 import { queueTelegramNotification } from "./telegram";
 
+/** Hosted background cadence; keep netlify.toml sync-mail schedule aligned (15 minutes → cron every 15 minutes). */
+export const SCHEDULED_SYNC_INTERVAL_MINUTES = Math.max(
+  1,
+  Math.min(60, Number(process.env.SCHEDULED_SYNC_INTERVAL_MINUTES || 15)),
+);
+
+export function nextScheduledSyncAt(from = Date.now()): number {
+  const step = SCHEDULED_SYNC_INTERVAL_MINUTES * 60_000;
+  const hourStart = Math.floor(from / 3_600_000) * 3_600_000;
+  const offset = from - hourStart;
+  const nextInHour = Math.ceil((offset + 1) / step) * step;
+  if (nextInHour < 3_600_000) return hourStart + nextInHour;
+  return hourStart + 3_600_000;
+}
+
 export async function recordMail(
   uid: string,
   connectionId: string,
@@ -254,10 +269,10 @@ export async function syncConnection(id: string, expectedUID?: string, force = f
         failures: 0,
         nextSyncAt: Math.max(
           throttle.data()?.until || 0,
-          // Match the cron's clock minute so finishing a few seconds after a
-          // tick doesn't make this inbox miss the following minute's run.
+          // Align with the hosted cron interval so background checks stay on schedule
+          // when no browser tab is open.
           phase === "live" && connection.importComplete && pageDone && page.complete
-            ? (Math.floor(Date.now() / 60000) + 1) * 60000
+            ? nextScheduledSyncAt()
             : Date.now() + 1000,
         ),
         lockUntil: 0,

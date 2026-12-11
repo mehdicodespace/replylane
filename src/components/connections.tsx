@@ -306,7 +306,7 @@ export function Connections({
                       </>
                     )}
                     {c.status === "connected" && (
-                      <p title="Automatic checks run every minute. Connection errors or processing limits can delay a check.">
+                      <p title="Automatic checks run about every fifteen minutes. Connection errors or processing limits can delay a check.">
                         {c.syncing
                           ? "Checking now…"
                           : c.nextSyncAt && c.nextSyncAt > Date.now()

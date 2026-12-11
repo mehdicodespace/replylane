@@ -469,13 +469,13 @@ describe("durable mail processing", () => {
     await expect(syncConnection("c1", "alice", true)).resolves.toMatchObject({ processed: 0 });
     expect(mocks.gmailPage).toHaveBeenCalledTimes(1);
   });
-  it("schedules a completed live check for the next cron minute, even near a minute boundary", async () => {
+  it("schedules a completed live check for the next cron interval, even near a boundary", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-23T12:00:55Z"));
     try {
       mocks.gmailPage.mockResolvedValue({ messages: [], cursor: null, complete: true });
       await syncConnection("c1", "alice");
       expect(mocks.database.state.get("connections/c1").nextSyncAt).toBe(
-        Date.parse("2026-10-23T12:01:00Z"),
+        Date.parse("2026-10-23T12:15:00Z"),
       );
     } finally {
       vi.restoreAllMocks();

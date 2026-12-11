@@ -61,7 +61,7 @@ IMAP tracks UIDVALIDITY and the highest checkpointed UID. A UIDVALIDITY change s
 
 Each provider page contains up to six messages. A leased pass classifies eligible messages in one batch and checkpoints only after all in-range messages have receipts. A partial page is fetched again, but processed messages do not call the classifier again. Provider or model failure leaves the cursor unchanged. Receipt lookups run together, and obvious service mail and bulk digests are filtered before model use.
 
-The scheduled dispatcher runs every minute. Its secret-protected background worker runs for a bounded four-minute window, processing up to twelve messages per invocation. It selects the earliest due active connections. Provider limits, per-account allowance, and retries can stop it earlier. The open workspace also advances due work while visible.
+The scheduled dispatcher runs every fifteen minutes on the default Netlify setup. Its secret-protected background worker runs for a bounded four-minute window, processing up to twelve messages per invocation. It selects the earliest due active connections. Provider limits, per-account allowance, and retries can stop it earlier. The open workspace also advances due work while visible.
 
 ## Writes and concurrency
 

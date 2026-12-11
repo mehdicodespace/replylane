@@ -16,7 +16,7 @@ export default async (request: Request) => {
   try {
     const result =
       process.env.MAIL_PROCESSING_ENABLED === "true"
-        ? await scheduledSync(36)
+        ? await scheduledSync(12)
         : { processed: 0, checked: 0, failed: 0 };
     const telegram = await drainTelegramOutbox(30);
     console.info("Background processing finished.", {

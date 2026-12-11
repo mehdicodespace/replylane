@@ -16,4 +16,5 @@
   included_files = ["node_modules/sanitize-html/replylane-htmlparser2.cjs"]
 
 [functions."sync-mail"]
-  schedule = "*/1 * * * *"
+  # Fifteen-minute cadence keeps Netlify free credits viable; every-minute sync exhausts the monthly pool quickly.
+  schedule = "*/15 * * * *"
