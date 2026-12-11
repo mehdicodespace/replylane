@@ -77,6 +77,56 @@ export function linkedInApplicationDetails(subject: string) {
   const company = match[2].trim().replace(/[.!?]+$/, "");
   return role && company ? { role: role.slice(0, 200), company: company.slice(0, 160) } : null;
 }
+
+function normalizeEmployerText(text: string) {
+  return text
+    .normalize("NFKC")
+    .toLocaleLowerCase()
+    .replace(/[ي]/g, "ی")
+    .replace(/[ك]/g, "ک");
+}
+
+/** Hiring company and role stated explicitly in Persian subjects or bodies (e.g. شرکت برگزیدگان). */
+export function employerMentionFromMail(subject: string, text = ""): {
+  company?: string;
+  role?: string;
+} {
+  const source = `${subject}\n${text}`;
+  const paired = source.match(/موقعیت\s+(.+?)\s+شرکت\s+([^\s\n،,.!?]{2,80})/);
+  if (paired) {
+    return {
+      role: paired[1].trim().slice(0, 200),
+      company: paired[2].trim().slice(0, 160),
+    };
+  }
+  const company = source.match(/شرکت\s+([^\s\n،,.!?]{2,80})/)?.[1];
+  return company ? { company: company.trim().slice(0, 160) } : {};
+}
+
+export function applyEmployerMentionOverrides(
+  subject: string,
+  text: string,
+  fields: { company: string; role: string },
+): { company: string; role: string } {
+  const mention = employerMentionFromMail(subject, text);
+  if (!mention.company) return fields;
+  const blob = normalizeEmployerText(`${subject}\n${text}`);
+  const current = fields.company.trim();
+  if (
+    current &&
+    current.toLowerCase() !== "unknown company" &&
+    blob.includes(normalizeEmployerText(current))
+  ) {
+    return fields;
+  }
+  return {
+    company: mention.company,
+    role:
+      mention.role && fields.role.trim().toLowerCase() === "role not specified"
+        ? mention.role
+        : fields.role,
+  };
+}
 export const reviewLane: { id: string; label: string; statuses: Status[]; caption: string } = {
   id: "review",
   label: "Needs review",

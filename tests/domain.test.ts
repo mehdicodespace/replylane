@@ -6,6 +6,7 @@ import {
   applicationPatchSchema,
   assessmentStageStatus,
   telegramNotifyable,
+  applyEmployerMentionOverrides,
   lanes,
   statusLabels,
 } from "@/lib/domain";
@@ -46,6 +47,21 @@ describe("classification boundary", () => {
     const assignment =
       "For the next step, please complete our online technical assessment by Friday.";
     expect(assessmentStageStatus(assignment, "next_step")).toBe("next_step");
+  });
+  it("overrides a mismatched model company when the subject names a Persian employer", () => {
+    const subject = "نتیجه مصاحبه موقعیت Front-End Developer شرکت برگزیدگان";
+    expect(
+      applyEmployerMentionOverrides(subject, "متأسفیم که در این مرحله ادامه نمی‌دهیم.", {
+        company: "دیجیکالا",
+        role: "Front-End Developer",
+      }),
+    ).toMatchObject({ company: "برگزیدگان", role: "Front-End Developer" });
+    expect(
+      applyEmployerMentionOverrides("پیشنهاد همکاری موقعیت Engineer شرکت دیجیکالا", "متن", {
+        company: "دیجیکالا",
+        role: "Engineer",
+      }),
+    ).toMatchObject({ company: "دیجیکالا" });
   });
   it("limits Telegram alerts to interviews, offers, and confident actionable review", () => {
     expect(telegramNotifyable("interview", 0.5)).toBe(true);

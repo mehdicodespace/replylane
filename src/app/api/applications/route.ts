@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { authenticate, userRef, responseError, AppError } from "@/lib/server/core";
-import { assessmentStageStatus, linkedInApplicationDetails } from "@/lib/domain";
+import {
+  assessmentStageStatus,
+  linkedInApplicationDetails,
+  applyEmployerMentionOverrides,
+} from "@/lib/domain";
 export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
@@ -25,15 +29,21 @@ export async function GET(request: Request) {
             application.manualStatus,
           );
           const linkedinDetails = linkedInApplicationDetails(application.subject || "");
+          let company = application.company || "";
+          let role = application.role || "";
+          if (linkedinDetails && role.toLowerCase() === "role not specified") role = linkedinDetails.role;
+          if (linkedinDetails && company.toLowerCase() === "unknown company")
+            company = linkedinDetails.company;
+          ({ company, role } = applyEmployerMentionOverrides(
+            application.subject || "",
+            application.excerpt || "",
+            { company, role },
+          ));
           return {
             ...application,
             ...(status !== application.status ? { status, aiStatus: status } : {}),
-            ...(linkedinDetails && application.role?.toLowerCase() === "role not specified"
-              ? { role: linkedinDetails.role }
-              : {}),
-            ...(linkedinDetails && application.company?.toLowerCase() === "unknown company"
-              ? { company: linkedinDetails.company }
-              : {}),
+            company,
+            role,
           };
         }),
         cursor: page.size === 200 ? page.docs.at(-1)!.id : null,
